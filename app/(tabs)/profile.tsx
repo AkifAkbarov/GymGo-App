@@ -1,58 +1,92 @@
-import { MOCK_USER } from '@/src/constants/mockData';
-import { SessionHistoryItem, useSessionStore } from '@/src/store/useSessionStore';
+import { auth } from '@/src/config/firebase';
+import { useSessionStore } from '@/src/store/useSessionStore';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React from 'react';
-import { FlatList, Image, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { signOut } from 'firebase/auth';
+import React, { useEffect } from 'react';
+import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 export default function ProfileScreen() {
-    const { isSessionActive, currentGym, accumulatedCost, history } = useSessionStore();
+    const { user, history, isSessionActive, currentGym, accumulatedCost, logout, fetchHistory } = useSessionStore();
 
-    const handleLogout = () => {
-        router.replace('/(auth)/login');
+    useEffect(() => {
+        fetchHistory();
+    }, []);
+
+    const handleLogout = async () => {
+        try {
+            await signOut(auth);
+            logout();
+            router.replace('/(auth)/login');
+        } catch (error: any) {
+            Alert.alert('Logout Failed', error.message);
+        }
     };
 
-    const renderHistoryItem = ({ item }: { item: SessionHistoryItem }) => (
+    const renderHistoryItem = ({ item }: { item: any }) => (
         <View style={styles.historyItem}>
-            <View style={styles.historyIconContainer}>
-                <Ionicons name="barbell-outline" size={24} color="#fff" />
+            <View style={styles.historyIcon}>
+                <Ionicons name="barbell-outline" size={24} color="#007AFF" />
             </View>
             <View style={styles.historyInfo}>
-                <Text style={styles.historyGymName}>{item.gymName}</Text>
-                <Text style={styles.historyDate}>{new Date(item.date).toLocaleDateString()} • {new Date(item.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+                <Text style={styles.historyGym}>{item.gymName}</Text>
+                <Text style={styles.historyDate}>{new Date(item.date).toLocaleDateString()}</Text>
             </View>
-            <View style={styles.historyCostContainer}>
+            <View style={styles.historyStats}>
                 <Text style={styles.historyCost}>-{item.cost.toFixed(2)} ₼</Text>
                 <Text style={styles.historyDuration}>{item.duration.toFixed(0)} min</Text>
             </View>
         </View>
     );
 
+    if (!user) {
+        return (
+            <View style={styles.container}>
+                <Text>Loading profile...</Text>
+            </View>
+        );
+    }
+
     return (
-        <SafeAreaView style={styles.container}>
+        <View style={styles.container}>
             <View style={styles.header}>
-                <Image
-                    source={{ uri: 'https://ui-avatars.com/api/?name=Akif+Akbarov&background=0D8ABC&color=fff' }}
-                    style={styles.avatar}
-                />
-                <View style={styles.headerText}>
-                    <Text style={styles.name}>{MOCK_USER.name}</Text>
-                    <Text style={styles.totalWorkouts}>{history.length} Total Workouts</Text>
+                <View style={styles.userInfo}>
+                    <View style={styles.avatarContainer}>
+                        <Text style={styles.avatarText}>{user.name ? user.name[0].toUpperCase() : 'U'}</Text>
+                    </View>
+                    <View>
+                        <Text style={styles.userName}>{user.name}</Text>
+                        <Text style={styles.userEmail}>{user.email}</Text>
+                    </View>
                 </View>
-                <TouchableOpacity onPress={handleLogout} style={styles.logoutIcon}>
+                <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
                     <Ionicons name="log-out-outline" size={24} color="#ff3b30" />
                 </TouchableOpacity>
             </View>
 
-            <View style={styles.walletCard}>
-                <View>
-                    <Text style={styles.walletLabel}>Current Balance</Text>
-                    <Text style={styles.walletBalance}>{MOCK_USER.balance.toFixed(2)} ₼</Text>
+            <View style={styles.statsContainer}>
+                <View style={styles.statItem}>
+                    <Text style={styles.statValue}>{history.length}</Text>
+                    <Text style={styles.statLabel}>Total Workouts</Text>
                 </View>
+                {/* Add more stats here if needed */}
+            </View>
+
+            <View style={styles.walletCard}>
+                <Text style={styles.walletLabel}>Current Balance</Text>
+                <Text style={styles.walletBalance}>{user.balance ? user.balance.toFixed(2) : '0.00'} ₼</Text>
                 <TouchableOpacity style={styles.topUpButton}>
                     <Text style={styles.topUpText}>Top Up</Text>
                 </TouchableOpacity>
             </View>
+
+            {isSessionActive && currentGym && (
+                <View style={styles.activeSessionCard}>
+                    <Text style={styles.activeSessionTitle}>Active Session</Text>
+                    <Text style={styles.activeSessionGym}>{currentGym.name}</Text>
+                    <Text style={styles.activeSessionCost}>Current Cost: {accumulatedCost.toFixed(2)} ₼</Text>
+                </View>
+            )}
 
             <View style={styles.historySection}>
                 <Text style={styles.sectionTitle}>Recent Activity</Text>
@@ -66,12 +100,11 @@ export default function ProfileScreen() {
                     />
                 ) : (
                     <View style={styles.emptyState}>
-                        <Ionicons name="fitness-outline" size={48} color="#ccc" />
                         <Text style={styles.emptyStateText}>No workouts yet. Go to the gym!</Text>
                     </View>
                 )}
             </View>
-        </SafeAreaView>
+        </View>
     );
 }
 
@@ -79,48 +112,66 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: '#f8f9fa',
+        paddingTop: 60,
+        paddingHorizontal: 20,
     },
     header: {
         flexDirection: 'row',
+        justifyContent: 'space-between',
         alignItems: 'center',
-        padding: 20,
-        backgroundColor: '#fff',
+        marginBottom: 30,
     },
-    avatar: {
+    userInfo: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    avatarContainer: {
         width: 60,
         height: 60,
         borderRadius: 30,
+        backgroundColor: '#007AFF',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 15,
     },
-    headerText: {
-        marginLeft: 15,
-        flex: 1,
+    avatarText: {
+        color: '#fff',
+        fontSize: 24,
+        fontWeight: 'bold',
     },
-    name: {
+    userName: {
         fontSize: 20,
         fontWeight: 'bold',
         color: '#333',
     },
-    totalWorkouts: {
+    userEmail: {
         fontSize: 14,
         color: '#666',
-        marginTop: 2,
     },
-    logoutIcon: {
+    logoutButton: {
         padding: 10,
     },
-    walletCard: {
-        margin: 20,
-        padding: 20,
-        borderRadius: 16,
-        backgroundColor: '#1a1a1a', // Dark premium background
+    statsContainer: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-        elevation: 5,
+        marginBottom: 20,
+    },
+    statItem: {
+        marginRight: 30,
+    },
+    statValue: {
+        fontSize: 24,
+        fontWeight: 'bold',
+        color: '#333',
+    },
+    statLabel: {
+        fontSize: 14,
+        color: '#666',
+    },
+    walletCard: {
+        backgroundColor: '#333',
+        borderRadius: 20,
+        padding: 20,
+        marginBottom: 20,
     },
     walletLabel: {
         color: '#aaa',
@@ -129,23 +180,46 @@ const styles = StyleSheet.create({
     },
     walletBalance: {
         color: '#fff',
-        fontSize: 28,
+        fontSize: 32,
         fontWeight: 'bold',
+        marginBottom: 15,
     },
     topUpButton: {
-        backgroundColor: '#2ecc71',
-        paddingVertical: 8,
-        paddingHorizontal: 16,
+        backgroundColor: '#4caf50',
+        paddingVertical: 10,
+        paddingHorizontal: 20,
         borderRadius: 20,
+        alignSelf: 'flex-start',
     },
     topUpText: {
         color: '#fff',
         fontWeight: 'bold',
-        fontSize: 14,
+    },
+    activeSessionCard: {
+        backgroundColor: '#e3f2fd',
+        padding: 20,
+        borderRadius: 15,
+        marginBottom: 20,
+        borderWidth: 1,
+        borderColor: '#90caf9',
+    },
+    activeSessionTitle: {
+        color: '#1976d2',
+        fontWeight: 'bold',
+        marginBottom: 5,
+    },
+    activeSessionGym: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        color: '#333',
+    },
+    activeSessionCost: {
+        fontSize: 16,
+        color: '#007AFF',
+        marginTop: 5,
     },
     historySection: {
         flex: 1,
-        paddingHorizontal: 20,
     },
     sectionTitle: {
         fontSize: 18,
@@ -161,19 +235,19 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: '#fff',
         padding: 15,
-        borderRadius: 12,
+        borderRadius: 15,
         marginBottom: 10,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
+        shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.05,
-        shadowRadius: 2,
+        shadowRadius: 5,
         elevation: 2,
     },
-    historyIconContainer: {
+    historyIcon: {
         width: 40,
         height: 40,
         borderRadius: 20,
-        backgroundColor: '#007AFF',
+        backgroundColor: '#f0f8ff',
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: 15,
@@ -181,17 +255,16 @@ const styles = StyleSheet.create({
     historyInfo: {
         flex: 1,
     },
-    historyGymName: {
+    historyGym: {
         fontSize: 16,
-        fontWeight: '600',
+        fontWeight: 'bold',
         color: '#333',
     },
     historyDate: {
         fontSize: 12,
         color: '#888',
-        marginTop: 2,
     },
-    historyCostContainer: {
+    historyStats: {
         alignItems: 'flex-end',
     },
     historyCost: {
@@ -201,16 +274,13 @@ const styles = StyleSheet.create({
     },
     historyDuration: {
         fontSize: 12,
-        color: '#888',
-        marginTop: 2,
+        color: '#666',
     },
     emptyState: {
         alignItems: 'center',
-        justifyContent: 'center',
-        paddingTop: 50,
+        marginTop: 50,
     },
     emptyStateText: {
-        marginTop: 10,
         color: '#999',
         fontSize: 16,
     },

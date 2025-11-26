@@ -1,20 +1,50 @@
-import { GYMS, Gym } from '@/src/constants/mockData';
+import { seedGyms } from '@/scripts/seedGyms';
+import { Gym } from '@/src/constants/mockData';
+import { useSessionStore } from '@/src/store/useSessionStore';
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Dimensions, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import React, { useEffect, useState } from 'react';
+import { Alert, Dimensions, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import MapView, { Marker, Region } from 'react-native-maps';
 
 export default function HomeScreen() {
   const [selectedGym, setSelectedGym] = useState<Gym | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
-
-  const initialRegion = {
+  const [location, setLocation] = useState<Location.LocationObject | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [region, setRegion] = useState<Region>({
     latitude: 40.3772,
     longitude: 49.8452,
     latitudeDelta: 0.0922,
     longitudeDelta: 0.0421,
-  };
+  });
+
+  const { gyms, fetchGyms } = useSessionStore();
+
+  useEffect(() => {
+    fetchGyms();
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      let { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setErrorMsg('Permission to access location was denied');
+        Alert.alert('Permission Denied', 'Allow location access to find gyms near you.');
+        return;
+      }
+
+      let location = await Location.getCurrentPositionAsync({});
+      setLocation(location);
+      setRegion({
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+        latitudeDelta: 0.0922,
+        longitudeDelta: 0.0421,
+      });
+    })();
+  }, []);
 
   const handleGymPress = (gym: Gym) => {
     setSelectedGym(gym);
@@ -37,8 +67,13 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <MapView style={styles.map} initialRegion={initialRegion}>
-        {GYMS.map((gym) => (
+      <MapView
+        style={styles.map}
+        region={region}
+        onRegionChangeComplete={setRegion}
+        showsUserLocation={true}
+      >
+        {gyms.map((gym) => (
           <Marker
             key={gym.id}
             coordinate={{ latitude: gym.latitude, longitude: gym.longitude }}
@@ -52,7 +87,7 @@ export default function HomeScreen() {
       <View style={styles.listContainer}>
         <Text style={styles.listHeader}>Nearby Gyms</Text>
         <FlatList
-          data={GYMS}
+          data={gyms}
           renderItem={renderGymItem}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}

@@ -1,18 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
-import { CameraView, CameraType, useCameraPermissions } from 'expo-camera';
 import { useSessionStore } from '@/src/store/useSessionStore';
-import { GYMS } from '@/src/constants/mockData';
 import { FontAwesome } from '@expo/vector-icons';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { router } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 export default function ScanScreen() {
-    const { isSessionActive, currentGym, accumulatedCost, startSession, endSession, updateCost } = useSessionStore();
+    const { isSessionActive, currentGym, accumulatedCost, startSession, endSession, updateCost, gyms } = useSessionStore();
     const [permission, requestPermission] = useCameraPermissions();
     const [scanned, setScanned] = useState(false);
+    const [isScanning, setIsScanning] = useState(false);
 
     // Timer for active session
     useEffect(() => {
-        let interval: NodeJS.Timeout;
+        let interval: any;
         if (isSessionActive) {
             interval = setInterval(() => {
                 updateCost();
@@ -37,15 +38,46 @@ export default function ScanScreen() {
         );
     }
 
-    const handleBarCodeScanned = ({ type, data }: { type: string; data: string }) => {
+    const handleBarCodeScanned = async ({ type, data }: { type: string; data: string }) => {
+        if (isScanning) return;
+
+        setIsScanning(true);
         setScanned(true);
-        // In real app, data would be gym ID
-        // For now, we simulate
-        Alert.alert('Scanned!', `Data: ${data}`);
+
+        const gymId = data.trim();
+
+        Alert.alert(
+            'Start Session?',
+            `Start workout at Gym ID: ${gymId}?`,
+            [
+                {
+                    text: 'Cancel',
+                    onPress: () => {
+                        // Delay unlocking to prevent immediate re-scan
+                        setTimeout(() => {
+                            setIsScanning(false);
+                            setScanned(false);
+                        }, 500);
+                    },
+                    style: 'cancel'
+                },
+                {
+                    text: 'Start',
+                    onPress: async () => {
+                        await startSession(gymId);
+                        // Keep isScanning true to prevent further scans while navigating/updating
+                    }
+                }
+            ]
+        );
     };
 
     const simulateScan = () => {
-        const randomGym = GYMS[Math.floor(Math.random() * GYMS.length)];
+        if (gyms.length === 0) {
+            Alert.alert('Error', 'No gyms loaded. Please try again.');
+            return;
+        }
+        const randomGym = gyms[Math.floor(Math.random() * gyms.length)];
         startSession(randomGym.id);
     };
 
@@ -60,7 +92,10 @@ export default function ScanScreen() {
                 },
                 {
                     text: 'Confirm Payment',
-                    onPress: () => endSession(),
+                    onPress: () => {
+                        endSession();
+                        router.replace('/summary');
+                    },
                 },
             ]
         );
@@ -87,13 +122,13 @@ export default function ScanScreen() {
     return (
         <View style={styles.container}>
             {/* Real Camera Logic (Commented out as requested, but keeping CameraView for structure) */}
-            {/* 
-      <CameraView
-        style={StyleSheet.absoluteFillObject}
-        facing="back"
-        onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
-      />
-      */}
+            {
+                <CameraView
+                    style={StyleSheet.absoluteFillObject}
+                    facing="back"
+                    onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
+                />
+            }
 
             <View style={styles.overlay}>
                 <Text style={styles.title}>Scan QR Code</Text>

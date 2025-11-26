@@ -1,84 +1,141 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-native';
-import { Link, router } from 'expo-router';
+import { auth, db } from '@/src/config/firebase';
+import { useSessionStore } from '@/src/store/useSessionStore';
+import { router } from 'expo-router';
+import { signInWithEmailAndPassword } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function LoginScreen() {
-    const handleLogin = () => {
-        // Mock login logic
-        router.replace('/(tabs)');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [loading, setLoading] = useState(false);
+    const { setUser } = useSessionStore();
+
+    const handleLogin = async () => {
+        if (!email || !password) {
+            Alert.alert('Error', 'Please enter email and password');
+            return;
+        }
+
+        setLoading(true);
+        try {
+            const userCredential = await signInWithEmailAndPassword(auth, email, password);
+            const user = userCredential.user;
+
+            // Fetch user data from Firestore
+            const userDoc = await getDoc(doc(db, 'users', user.uid));
+
+            if (userDoc.exists()) {
+                const userData = userDoc.data() as any;
+                setUser({ ...userData, id: user.uid });
+                router.replace('/(tabs)');
+            } else {
+                Alert.alert('Error', 'User data not found');
+            }
+        } catch (error: any) {
+            Alert.alert('Login Failed', error.message);
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (
-        <View style={styles.container}>
-            <Text style={styles.title}>GymGo</Text>
-            <Text style={styles.subtitle}>Pay-as-you-go Fitness</Text>
+        <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.container}
+        >
+            <View style={styles.logoContainer}>
+                <Text style={styles.logoText}>GymGo</Text>
+                <Text style={styles.tagline}>Train anywhere, pay as you go.</Text>
+            </View>
 
-            <TextInput
-                style={styles.input}
-                placeholder="Email"
-                placeholderTextColor="#999"
-                value="akif@example.com"
-                editable={false}
-            />
-            <TextInput
-                style={styles.input}
-                placeholder="Password"
-                placeholderTextColor="#999"
-                secureTextEntry
-                value="password123"
-                editable={false}
-            />
+            <View style={styles.formContainer}>
+                <Text style={styles.label}>Email</Text>
+                <TextInput
+                    style={styles.input}
+                    placeholder="Enter your email"
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                />
 
-            <TouchableOpacity style={styles.button} onPress={handleLogin}>
-                <Text style={styles.buttonText}>Login</Text>
-            </TouchableOpacity>
+                <Text style={styles.label}>Password</Text>
+                <TextInput
+                    style={styles.input}
+                    placeholder="Enter your password"
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry
+                />
 
-            <Link href="/register" asChild>
-                <TouchableOpacity style={styles.linkButton}>
-                    <Text style={styles.linkText}>Don't have an account? Register</Text>
+                <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={loading}>
+                    {loading ? (
+                        <ActivityIndicator color="#fff" />
+                    ) : (
+                        <Text style={styles.buttonText}>Sign In</Text>
+                    )}
                 </TouchableOpacity>
-            </Link>
-        </View>
+
+                <TouchableOpacity style={styles.linkButton} onPress={() => router.push('/(auth)/register')}>
+                    <Text style={styles.linkText}>Don't have an account? Sign Up</Text>
+                </TouchableOpacity>
+            </View>
+        </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 20,
         backgroundColor: '#fff',
+        justifyContent: 'center',
+        padding: 20,
     },
-    title: {
-        fontSize: 32,
+    logoContainer: {
+        alignItems: 'center',
+        marginBottom: 50,
+    },
+    logoText: {
+        fontSize: 48,
         fontWeight: 'bold',
-        marginBottom: 10,
-        color: '#333',
+        color: '#007AFF',
     },
-    subtitle: {
-        fontSize: 18,
+    tagline: {
+        fontSize: 16,
         color: '#666',
-        marginBottom: 40,
+        marginTop: 10,
+    },
+    formContainer: {
+        width: '100%',
+    },
+    label: {
+        fontSize: 16,
+        fontWeight: '600',
+        color: '#333',
+        marginBottom: 8,
     },
     input: {
-        width: '100%',
-        height: 50,
-        borderWidth: 1,
-        borderColor: '#ddd',
-        borderRadius: 8,
-        paddingHorizontal: 15,
-        marginBottom: 15,
+        backgroundColor: '#f5f5f5',
+        padding: 15,
+        borderRadius: 10,
+        marginBottom: 20,
         fontSize: 16,
+        borderWidth: 1,
+        borderColor: '#e0e0e0',
     },
     button: {
-        width: '100%',
-        height: 50,
         backgroundColor: '#007AFF',
-        borderRadius: 8,
-        justifyContent: 'center',
+        padding: 18,
+        borderRadius: 10,
         alignItems: 'center',
         marginTop: 10,
+        shadowColor: '#007AFF',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 5,
     },
     buttonText: {
         color: '#fff',
@@ -86,10 +143,11 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
     },
     linkButton: {
+        alignItems: 'center',
         marginTop: 20,
     },
     linkText: {
         color: '#007AFF',
-        fontSize: 16,
+        fontSize: 14,
     },
 });
