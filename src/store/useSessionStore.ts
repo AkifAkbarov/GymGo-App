@@ -20,6 +20,7 @@ interface SessionState {
     history: SessionHistoryItem[];
     gyms: Gym[];
     currentSessionId: string | null;
+    activeGymId: string | null;
 
     setUser: (user: User) => void;
     logout: () => void;
@@ -97,10 +98,10 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
     startSession: async (gymId: string) => {
         const { user, gyms } = get();
-        if (!user) return;
+        if (!user) throw new Error("User not logged in");
 
         const gym = gyms.find((g) => g.id === gymId);
-        if (!gym) return;
+        if (!gym) throw new Error("Gym not found");
 
         try {
             const sessionData = {

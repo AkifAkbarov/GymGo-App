@@ -1,84 +1,41 @@
 import { useSessionStore } from '@/src/store/useSessionStore';
 import { FontAwesome } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, Vibration, View } from 'react-native';
 
 export default function ScanScreen() {
-    const { isSessionActive, currentGym, accumulatedCost, startSession, endSession, updateCost, gyms } = useSessionStore();
-    const [permission, requestPermission] = useCameraPermissions();
-    const [scanned, setScanned] = useState(false);
-    const [isScanning, setIsScanning] = useState(false);
+    // Session Store
+    const { isSessionActive, currentGym, accumulatedCost, endSession, updateCost } = useSessionStore();
 
-    // Timer for active session
+    // Camera State
+    const [permission, requestPermission] = useCameraPermissions();
+    const isFocused = useIsFocused();
+    const [scanned, setScanned] = useState(false);
+
+    // Active Session Timer Logic
     useEffect(() => {
         let interval: any;
         if (isSessionActive) {
-            interval = setInterval(() => {
-                updateCost();
-            }, 1000);
+            interval = setInterval(updateCost, 1000);
         }
         return () => clearInterval(interval);
     }, [isSessionActive, updateCost]);
 
-    if (!permission) {
-        // Camera permissions are still loading.
-        return <View />;
-    }
-
-    if (!permission.granted) {
-        return (
-            <View style={styles.container}>
-                <Text style={styles.message}>We need your permission to show the camera</Text>
-                <TouchableOpacity onPress={requestPermission} style={styles.button}>
-                    <Text style={styles.buttonText}>Grant Permission</Text>
-                </TouchableOpacity>
-            </View>
-        );
-    }
-
-    const handleBarCodeScanned = async ({ type, data }: { type: string; data: string }) => {
-        if (isScanning) return;
-
-        setIsScanning(true);
-        setScanned(true);
-
-        const gymId = data.trim();
-
-        Alert.alert(
-            'Start Session?',
-            `Start workout at Gym ID: ${gymId}?`,
-            [
-                {
-                    text: 'Cancel',
-                    onPress: () => {
-                        // Delay unlocking to prevent immediate re-scan
-                        setTimeout(() => {
-                            setIsScanning(false);
-                            setScanned(false);
-                        }, 500);
-                    },
-                    style: 'cancel'
-                },
-                {
-                    text: 'Start',
-                    onPress: async () => {
-                        await startSession(gymId);
-                        // Keep isScanning true to prevent further scans while navigating/updating
-                    }
-                }
-            ]
-        );
-    };
-
-    const simulateScan = () => {
-        if (gyms.length === 0) {
-            Alert.alert('Error', 'No gyms loaded. Please try again.');
-            return;
+    // Reset scanner when screen comes into focus
+    useEffect(() => {
+        if (isFocused) {
+            setScanned(false);
         }
-        const randomGym = gyms[Math.floor(Math.random() * gyms.length)];
-        startSession(randomGym.id);
+    }, [isFocused]);
+
+    const handleBarCodeScanned = ({ data }: { data: string }) => {
+        setScanned(true);
+        Vibration.vibrate();
+        // Strict Router: Navigate immediately
+        router.push(`/confirm-session?gymId=${data}`);
     };
 
     const handleCheckout = () => {
@@ -86,22 +43,32 @@ export default function ScanScreen() {
             'End Session',
             `Total Cost: ${accumulatedCost.toFixed(2)} ₼`,
             [
-                {
-                    text: 'Cancel',
-                    style: 'cancel',
-                },
+                { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Confirm Payment',
                     onPress: () => {
                         endSession();
                         router.replace('/summary');
-                    },
+                    }
                 },
             ]
         );
     };
 
-    if (isSessionActive && currentGym) {
+    // 4. Debugging & Recovery
+    console.log("ScanScreen Render:", { isSessionActive, currentGymName: currentGym?.name });
+
+    // 1. If Session is Active, show the Dashboard
+    // Use optional chaining or check just isSessionActive if we want to show a loading state
+    if (isSessionActive) {
+        if (!currentGym) {
+            return (
+                <View style={[styles.activeContainer, { justifyContent: 'center', alignItems: 'center' }]}>
+                    <Text>Loading Session Details...</Text>
+                </View>
+            );
+        }
+
         return (
             <View style={styles.activeContainer}>
                 <View style={styles.timerContainer}>
@@ -119,26 +86,40 @@ export default function ScanScreen() {
         );
     }
 
+    // 2. Permission Handling
+    if (!permission) return <View />;
+    if (!permission.granted) {
+        return (
+            <View style={styles.container}>
+                <Text style={styles.message}>We need your permission to show the camera</Text>
+                <TouchableOpacity onPress={requestPermission} style={styles.button}>
+                    <Text style={styles.buttonText}>Grant Permission</Text>
+                </TouchableOpacity>
+            </View>
+        );
+    }
+
+    // 3. Camera Scanning View
+    // Logic: Only scan if !scanned AND isFocused
+    const shouldScan = !scanned && isFocused;
+
     return (
         <View style={styles.container}>
-            {/* Real Camera Logic (Commented out as requested, but keeping CameraView for structure) */}
-            {
-                <CameraView
-                    style={StyleSheet.absoluteFillObject}
-                    facing="back"
-                    onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
-                />
-            }
+            {/* 
+                 Performance Optimization:
+                 Conditional rendering or passing undefined to the callback is key.
+                 Passing undefined completely disables the processing overhead.
+             */}
+            <CameraView
+                style={StyleSheet.absoluteFillObject}
+                facing="back"
+                onBarcodeScanned={shouldScan ? handleBarCodeScanned : undefined}
+            />
 
             <View style={styles.overlay}>
-                <Text style={styles.title}>Scan QR Code</Text>
-                <Text style={styles.subtitle}>Scan the gym's QR code to start your session</Text>
-
+                <Text style={styles.title}>Scan to Start</Text>
                 <View style={styles.scannerFrame} />
-
-                <TouchableOpacity style={styles.simulateButton} onPress={simulateScan}>
-                    <Text style={styles.simulateText}>Simulate Scan QR</Text>
-                </TouchableOpacity>
+                <Text style={styles.subtitle}>Align QR code within the frame</Text>
             </View>
         </View>
     );
@@ -175,13 +156,15 @@ const styles = StyleSheet.create({
         fontSize: 24,
         fontWeight: 'bold',
         color: '#fff',
-        marginBottom: 10,
+        marginBottom: 40,
+        textShadowColor: 'rgba(0,0,0,0.75)',
+        textShadowOffset: { width: 0, height: 1 },
+        textShadowRadius: 4,
     },
     subtitle: {
-        fontSize: 16,
-        color: '#ccc',
-        textAlign: 'center',
-        marginBottom: 40,
+        fontSize: 14,
+        color: '#ddd',
+        marginTop: 20,
     },
     scannerFrame: {
         width: 250,
@@ -189,19 +172,8 @@ const styles = StyleSheet.create({
         borderWidth: 2,
         borderColor: '#007AFF',
         borderRadius: 20,
-        marginBottom: 40,
     },
-    simulateButton: {
-        backgroundColor: '#fff',
-        paddingHorizontal: 30,
-        paddingVertical: 15,
-        borderRadius: 30,
-    },
-    simulateText: {
-        color: '#007AFF',
-        fontSize: 16,
-        fontWeight: 'bold',
-    },
+    // Active Session Styles
     activeContainer: {
         flex: 1,
         backgroundColor: '#fff',
